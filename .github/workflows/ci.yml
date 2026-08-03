@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate scripts
+        run: bash -n build.sh scripts/mlx_server.sh
+      - name: Compile Python engine
+        run: python3 -m py_compile engine/novel_engine.py engine/roster.py engine/truth.py engine/story_state.py
+      - name: Run local regression suite
+        run: python3 tests/run_local_regression.py
+      - name: Build Swift app
+        run: swift build -c debug

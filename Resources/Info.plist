@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>ADNovelFactory</string>
+    <key>CFBundleDisplayName</key>
+    <string>AD小说工厂</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.tianshu.adnovelfactory</string>
+    <key>CFBundleVersion</key>
+	<string>0.1.0</string>
+    <key>CFBundleShortVersionString</key>
+	<string>1</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleExecutable</key>
+    <string>ADNovelFactory</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSQuitAlwaysKeepsWindows</key>
+    <false/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>小说工厂需要读取和保存你选择的小说项目文件。</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+	<string>小说工厂需要访问你选择放在网络卷宗上的小说项目文件。</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+	<string>小说工厂需要访问你选择放在外置卷宗上的小说项目文件。</string>
+</dict>
+</plist>

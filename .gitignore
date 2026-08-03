@@ -1,0 +1,37 @@
+# macOS
+.DS_Store
+
+# SwiftPM and app bundles
+/.build/
+/build/
+/*.app
+/.swiftpm/xcode/package.xcworkspace/xcuserdata/
+DerivedData/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.mobileprovision
+engine_config.json
+
+# Local project data and logs
+projects/
+*.log
+
+# Private migration and recovery material retained only on the maintainer machine
+/HANDOVER.md
+/CLEANUP_SUMMARY.md
+/ops/
+/backup_old_novelfactory/
+/ADNovelFactory.bytecode-rescue-bundle/
