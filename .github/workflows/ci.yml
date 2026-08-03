@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-14
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate scripts
         run: bash -n build.sh scripts/mlx_server.sh
       - name: Compile Python engine
