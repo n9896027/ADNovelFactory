@@ -319,6 +319,45 @@ def test_provider_surface_is_constrained(tmp: pathlib.Path) -> None:
     ok("provider surface rejects legacy providers and keeps regression test channel")
 
 
+def test_missing_provider_key_does_not_expose_credential_identifiers(tmp: pathlib.Path) -> None:
+    home = tmp / "credential_error_home"
+    config_dir = home / "ADNovelFactory"
+    config_dir.mkdir(parents=True)
+    project = tmp / "credential_error_project"
+    project.mkdir()
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    provider_id = "northdipper_secret_service_probe"
+    service_name = "RegressionCredentialServiceMustNotLeak"
+    env_name = "NOVELFACTORY_NORTHDIPPER_SECRET_SERVICE_PROBE_API_KEY"
+    env.pop(env_name, None)
+    write_json(config_dir / "engine_config.json", {
+        "provider": provider_id,
+        "providers": {
+            provider_id: {
+                "id": provider_id,
+                "label": "NorthDipper regression channel",
+                "kind": "openai",
+                "enabled": True,
+                "base_url": "https://northdipper.ai/v1",
+                "default_model": "deepseek-v4-flash",
+                "models_text": "deepseek-v4-flash",
+                "api_key_service": service_name,
+                "timeout": 30,
+            }
+        },
+    })
+
+    result = engine_call("ping", project, {"check_provider": True}, env=env)
+    serialized = json.dumps(result, ensure_ascii=False)
+    event_text = (project / "events.jsonl").read_text(encoding="utf-8")
+    if result.get("ok") is not False or "缺少 API Key" not in result.get("error", ""):
+        fail(f"missing provider key did not return a useful error: {result}")
+    if service_name in serialized or env_name in serialized or service_name in event_text or env_name in event_text:
+        fail("credential storage identifiers leaked into engine output or event ledger")
+    ok("missing provider key errors do not expose credential storage identifiers")
+
+
 def test_multi_northdipper_config_serializes(tmp: pathlib.Path) -> None:
     source = tmp / "check_provider_config.swift"
     source.write_text(
@@ -1146,6 +1185,7 @@ def main() -> None:
         test_export_finished_txt_success(tmp)
         test_project_index_migrates_legacy_and_scans(tmp)
         test_provider_surface_is_constrained(tmp)
+        test_missing_provider_key_does_not_expose_credential_identifiers(tmp)
         test_multi_northdipper_config_serializes(tmp)
         test_outline_batches_and_blocks_incomplete_gate(tmp)
         test_gen_beats_resumes_partial_batches(tmp)
