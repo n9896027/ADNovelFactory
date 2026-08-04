@@ -227,7 +227,7 @@ def _provider_from_profile(cfg: dict, provider_id: str, profile: dict) -> dict:
     if not key:
         return {"endpoint": endpoint, "key": "", "model": default_model, "kind": kind,
                 "provider_id": provider_id, "label": label,
-                "config_error": f"{label} 缺少 API Key：请存入 Keychain 服务 {service}，或设置环境变量 {env_name}。"}
+                "config_error": f"{label} 缺少 API Key：请在 Agent/API 设置页重新保存该通道的凭据。"}
     return {"endpoint": endpoint, "key": key, "model": default_model,
             "kind": provider_id if is_northdipper_channel else kind, "provider_id": provider_id, "label": label,
             "timeout": int(profile.get("timeout") or 300)}
