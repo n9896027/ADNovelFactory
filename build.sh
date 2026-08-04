@@ -39,16 +39,15 @@ if [[ "${ADNOVELFACTORY_SIGN_MODE:-adhoc}" != "stable" ]]; then
     codesign --force --deep --sign - "$BUNDLE" >/dev/null 2>&1 || echo "  (codesign 跳过)"
 else
     SIGN_ID="$(find_system_sign_identity)"
-    if [[ -n "$SIGN_ID" ]]; then
-        codesign --force --deep --sign "$SIGN_ID" "$BUNDLE" >/dev/null 2>&1 || {
-            echo "  系统签名失败，回退到 ad-hoc"
-            codesign --force --deep --sign - "$BUNDLE" >/dev/null 2>&1 || echo "  (codesign 跳过)"
-        }
-    else
-        echo "  未找到代码签名身份，使用 ad-hoc。可设置 NOVELFACTORY_CODESIGN_ID 指定现有身份。"
-        codesign --force --deep --sign - "$BUNDLE" >/dev/null 2>&1 || echo "  (codesign 跳过)"
+    if [[ -z "$SIGN_ID" ]]; then
+        echo "  stable 模式需要现有 Developer ID/Apple Development 身份。" >&2
+        echo "  请设置 NOVELFACTORY_CODESIGN_ID；脚本不会创建证书或回退到 ad-hoc。" >&2
+        exit 1
     fi
+    codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" "$BUNDLE"
 fi
+
+codesign --verify --deep --strict "$BUNDLE"
 
 echo "✓ 完成：$BUNDLE"
 rm -rf "$ROOT_BUNDLE"

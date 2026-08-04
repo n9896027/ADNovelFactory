@@ -4,21 +4,52 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   macos:
-    runs-on: macos-14
-    timeout-minutes: 20
+    name: macOS (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
-      - name: Validate scripts
-        run: bash -n build.sh scripts/mlx_server.sh
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Show toolchain
+        run: |
+          uname -a
+          swift --version
+          python3 --version
+      - name: Validate repository and scripts
+        run: |
+          bash -n build.sh scripts/mlx_server.sh
+          ruby -e 'require "yaml"; ARGV.each { |file| YAML.parse_file(file) }' .github/workflows/*.yml .github/dependabot.yml
+          python3 scripts/check_repository.py
       - name: Compile Python engine
         run: python3 -m py_compile engine/novel_engine.py engine/roster.py engine/truth.py engine/story_state.py
-      - name: Run local regression suite
+      - name: Run Swift model smoke tests
+        run: tests/run_swift_smoke_tests.sh
+      - name: Run local integration regression
         run: python3 tests/run_local_regression.py
-      - name: Build Swift app
-        run: swift build -c debug
+      - name: Build and verify app bundle
+        run: |
+          ./build.sh release
+          plutil -lint ADNovelFactory.app/Contents/Info.plist
+          codesign --verify --deep --strict ADNovelFactory.app
+          file ADNovelFactory.app/Contents/MacOS/ADNovelFactory

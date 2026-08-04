@@ -20,7 +20,7 @@
     "stage": "L0", "elapsed": 1.2 }
   失败：{ "ok": false, "error": "可读的中文原因" }
 """
-import sys, json, time, os, re, hashlib, shutil, subprocess, urllib.request, urllib.error, difflib, pwd
+import sys, json, time, os, re, hashlib, shutil, subprocess, urllib.request, urllib.error, urllib.parse, difflib, pwd
 from concurrent.futures import ThreadPoolExecutor, as_completed
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # 让 import roster 在任意 cwd 下可用
 import roster as roster_mod
@@ -101,6 +101,42 @@ def _openai_endpoint(base_url: str) -> str:
     return _chat_endpoint(base_url)
 
 
+def _https_origin(url: str):
+    try:
+        parsed = urllib.parse.urlsplit(_clean_config_text(url))
+        if parsed.scheme.lower() != "https" or not parsed.hostname:
+            return None
+        if parsed.username is not None or parsed.password is not None:
+            return None
+        return parsed.hostname.lower(), parsed.port or 443
+    except (TypeError, ValueError):
+        return None
+
+
+def _same_https_origin(source_url: str, target_url: str) -> bool:
+    source = _https_origin(source_url)
+    return source is not None and source == _https_origin(target_url)
+
+
+def _remote_endpoint_error(endpoint: str) -> str:
+    if _https_origin(endpoint) is None:
+        return "远程 Provider Base URL 必须是有效的 HTTPS 地址，且不能在 URL 中携带用户名或密码。"
+    return ""
+
+
+class _SameOriginHTTPSRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _same_https_origin(req.full_url, newurl):
+            raise urllib.error.HTTPError(
+                req.full_url,
+                code,
+                "模型接口重定向被拒绝：仅允许同一 HTTPS origin。",
+                headers,
+                fp,
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _env_key_name(provider_id: str) -> str:
     safe = re.sub(r"[^0-9A-Za-z]+", "_", provider_id or "").strip("_").upper()
     return f"NOVELFACTORY_{safe}_API_KEY" if safe else ""
@@ -178,6 +214,11 @@ def _provider_from_profile(cfg: dict, provider_id: str, profile: dict) -> dict:
         return {"endpoint": "", "key": "", "model": default_model, "kind": kind,
                 "provider_id": provider_id, "label": label,
                 "config_error": f"{label} 缺少 Base URL，请在 Agent/API 设置页补齐。"}
+    endpoint_error = _remote_endpoint_error(endpoint)
+    if endpoint_error:
+        return {"endpoint": "", "key": "", "model": default_model, "kind": kind,
+                "provider_id": provider_id, "label": label,
+                "config_error": endpoint_error}
     service = _clean_config_text(profile.get("api_key_service") or f"NovelFactoryProvider_{provider_id}")
     if provider_id == "northdipper" and not _clean_config_text(profile.get("api_key_service")):
         service = "NovelFactoryNorthDipperAPIKey"
@@ -645,7 +686,12 @@ def _call_model(prov: dict, model: str, system: str, user: str, max_tokens: int 
     if prov.get("key"):
         headers["Authorization"] = "Bearer " + prov["key"]
     req = urllib.request.Request(prov["endpoint"], data=data, headers=headers)
-    with urllib.request.urlopen(req, timeout=int(prov.get("timeout") or 300)) as r:
+    if prov["kind"] == "mlx":
+        response = urllib.request.urlopen(req, timeout=int(prov.get("timeout") or 300))
+    else:
+        opener = urllib.request.build_opener(_SameOriginHTTPSRedirectHandler())
+        response = opener.open(req, timeout=int(prov.get("timeout") or 300))
+    with response as r:
         raw = r.read().decode("utf-8", "ignore")
     try:
         return json.loads(raw)
