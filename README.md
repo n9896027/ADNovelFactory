@@ -1,10 +1,18 @@
 # ADNovelFactory / AD小说工厂
 
+[![CI](https://github.com/n9896027/ADNovelFactory/actions/workflows/ci.yml/badge.svg)](https://github.com/n9896027/ADNovelFactory/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/n9896027/ADNovelFactory/actions/workflows/codeql.yml/badge.svg)](https://github.com/n9896027/ADNovelFactory/actions/workflows/codeql.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+
 ![ADNovelFactory icon](Resources/AppIcon.png)
 
 ADNovelFactory 是一个原生 macOS 长篇小说生产工作台。它把项目规格、世界圣经、人物卡、大纲、结构关卡、场景节拍、章节草稿、扩容、质量审查、润色、事实一致性和逐章 TXT 导出组织成可恢复的分层流水线。
 
 > 当前状态：`0.1 alpha`。项目已经过 267 章长流程验证，但仍建议先用短篇副本测试自己的模型、提示词和成本策略。不要把界面显示的“完成”单独当作出版级验收结论。
+
+![S0 project specification screen with an empty sanitized project](docs/images/adnovelfactory-s0.jpg)
+
+[Issues](https://github.com/n9896027/ADNovelFactory/issues) · [Security](https://github.com/n9896027/ADNovelFactory/security) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/n9896027/ADNovelFactory/releases)
 
 ## 主要能力
 
@@ -23,6 +31,11 @@ ADNovelFactory 是一个原生 macOS 长篇小说生产工作台。它把项目�
 - Swift 5.9 或更高版本
 - Python 3.9 或更高版本
 - 可选：用于本地推理的 Apple Silicon、`uv` 与 `mlx-lm`
+- CI 分别在 GitHub arm64 `macos-14` 和 Intel `macos-15-intel` 环境构建；本地脚本产生当前机器架构的 App，不自动生成 Universal 2
+
+## 下载状态
+
+当前只提供**源码**，没有正式签名、公证或面向普通用户发布的二进制。`./build.sh` 生成的默认 App 是 ad-hoc 本地构建，不能冒充 Developer ID 发行版。正式发布条件见 [发布流程](docs/RELEASING.md)。
 
 ## 构建运行
 
@@ -69,8 +82,10 @@ scripts/mlx_server.sh status
 这些检查不调用付费模型：
 
 ```bash
+python3 scripts/check_repository.py
 python3 -m py_compile engine/novel_engine.py engine/roster.py engine/truth.py engine/story_state.py
 python3 tests/run_local_regression.py
+tests/run_swift_smoke_tests.sh
 swift build -c debug
 bash -n build.sh scripts/mlx_server.sh
 ```
@@ -82,14 +97,27 @@ bash -n build.sh scripts/mlx_server.sh
 - API Key 存在 macOS Keychain；也可通过运行时环境变量提供，但不要写进仓库。
 - 项目目录会保存正文、审查报告、任务事件和成本估算。分享项目目录前请自行检查内容。
 
-详见 [隐私说明](docs/PRIVACY.md) 和 [Provider 配置](docs/PROVIDERS.md)。
+详见 [隐私说明](PRIVACY.md)、[权限与安全边界](docs/PERMISSIONS.md) 和 [Provider 配置](docs/PROVIDERS.md)。
+
+## 不做什么
+
+- 不运营云端小说存储、账号系统或项目遥测服务。
+- 不捆绑模型权重、第三方 CLI、Provider 凭据或收费账号。
+- 不保证模型输出达到出版质量，也不以自动评分代替人工编辑。
+- 不把未签名、未公证的 App Bundle 称为正式 macOS 下载。
 
 ## 文档
 
 - [完整使用指南](USER_GUIDE.md)
 - [架构说明](docs/ARCHITECTURE.md)
 - [项目文件格式](docs/PROJECT_FORMAT.md)
+- [权限与安全边界](docs/PERMISSIONS.md)
+- [故障排查](docs/TROUBLESHOOTING.md)
+- [发布流程](docs/RELEASING.md)
+- [第三方说明](THIRD_PARTY_NOTICES.md)
+- [路线图](ROADMAP.md)
 - [贡献指南](CONTRIBUTING.md)
+- [支持范围](SUPPORT.md)
 - [安全策略](SECURITY.md)
 
 ## 已知限制
@@ -98,6 +126,7 @@ bash -n build.sh scripts/mlx_server.sh
 - 当前正式生产 Provider 范围为 NorthDipper OpenAI-compatible 通道和本地 MLX。
 - 模型成本是估算值，不能替代 Provider 账单。
 - GitHub 源码构建默认为未公证的 ad-hoc App；首次打开可能需要在系统设置中确认。
+- 文件型任务日志和三个大型核心模块仍有待拆分，详见 [Roadmap](ROADMAP.md)。
 
 ## License
 
