@@ -17,4 +17,6 @@ Provider outages, model quality, billing disputes, and account balances are supp
 - The macOS app stores provider keys in Keychain through Security.framework.
 - The Python engine may read a key from Keychain or an explicitly supplied environment variable.
 - Repository configuration files must never contain plaintext credentials.
-- Remote providers receive the manuscript material required for the selected action. Review `docs/PRIVACY.md` before using a third-party endpoint.
+- Remote providers receive the manuscript material required for the selected action. Review [Privacy and Data Flow](PRIVACY.md) before using a third-party endpoint.
+
+The repository's assets, trust boundaries, abuse cases, deterministic controls, and residual risks are documented in the [Threat Model](docs/THREAT_MODEL.md).

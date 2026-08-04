@@ -598,6 +598,58 @@ print(json.dumps({
     ok("provider fallback never crosses remote, MLX, and regression scopes")
 
 
+def test_remote_provider_requires_https_and_same_origin_redirects() -> None:
+    script = r'''
+import json
+import sys
+sys.path.insert(0, "engine")
+import novel_engine as engine
+
+blocked = engine._provider_from_profile({}, "northdipper_2", {
+    "label": "NorthDipper 2",
+    "kind": "openai",
+    "enabled": True,
+    "base_url": "http://northdipper.ai/v1",
+    "default_model": "remote-model",
+    "api_key_service": "UnusedRegressionKey",
+})
+print(json.dumps({
+    "blocked_error": blocked.get("config_error", ""),
+    "same_origin": engine._same_https_origin(
+        "https://northdipper.ai/v1/chat/completions",
+        "https://northdipper.ai/v2/chat/completions",
+    ),
+    "cross_host": engine._same_https_origin(
+        "https://northdipper.ai/v1/chat/completions",
+        "https://example.invalid/v1/chat/completions",
+    ),
+    "cross_port": engine._same_https_origin(
+        "https://northdipper.ai/v1/chat/completions",
+        "https://northdipper.ai:444/v1/chat/completions",
+    ),
+    "downgrade": engine._same_https_origin(
+        "https://northdipper.ai/v1/chat/completions",
+        "http://northdipper.ai/v1/chat/completions",
+    ),
+    "credential_url": engine._https_origin("https://user:pass@northdipper.ai/v1"),
+}, ensure_ascii=False))
+'''
+    proc = run(["python3", "-c", script])
+    if proc.returncode != 0:
+        fail(f"remote endpoint security probe failed: {proc.stderr}")
+    result = json.loads(proc.stdout)
+    if "HTTPS" not in result["blocked_error"]:
+        fail(f"remote HTTP endpoint was not rejected: {result}")
+    if result["same_origin"] is not True:
+        fail(f"same-origin HTTPS redirect should remain available: {result}")
+    for key in ("cross_host", "cross_port", "downgrade"):
+        if result[key] is not False:
+            fail(f"unsafe remote redirect was allowed ({key}): {result}")
+    if result["credential_url"] is not None:
+        fail(f"credential-bearing remote URL was accepted: {result}")
+    ok("remote providers require HTTPS and redirects stay on the same origin")
+
+
 def test_outline_beat_compiler_preserves_order() -> None:
     script = r'''
 import json
@@ -1099,6 +1151,7 @@ def main() -> None:
         test_gen_beats_resumes_partial_batches(tmp)
         test_beat_numeric_fact_guard()
         test_provider_fallback_stays_in_scope()
+        test_remote_provider_requires_https_and_same_origin_redirects()
         test_outline_beat_compiler_preserves_order()
         test_l3_local_contract_guard(tmp)
         test_l5_blocks_previous_chapter_duplicate(tmp)

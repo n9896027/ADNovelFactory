@@ -110,6 +110,7 @@ bash -n build.sh scripts/mlx_server.sh
 
 - [完整使用指南](USER_GUIDE.md)
 - [架构说明](docs/ARCHITECTURE.md)
+- [威胁模型](docs/THREAT_MODEL.md)
 - [项目文件格式](docs/PROJECT_FORMAT.md)
 - [权限与安全边界](docs/PERMISSIONS.md)
 - [故障排查](docs/TROUBLESHOOTING.md)

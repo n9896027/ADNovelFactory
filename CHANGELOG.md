@@ -9,7 +9,7 @@ All notable changes to this project will be documented here.
 - Initial public-source packaging, documentation, CI, and contribution policy.
 - Native Security.framework Keychain storage for provider credentials.
 - Deterministic Swift model smoke tests, repository hygiene checks, dual-architecture CI, CodeQL, Dependency Review, and Dependabot configuration.
-- Sanitized real UI screenshot plus support, privacy, permissions, roadmap, troubleshooting, and release documentation.
+- Sanitized real UI screenshot plus support, privacy, permissions, threat-model, roadmap, troubleshooting, and release documentation.
 
 ### Changed
 
