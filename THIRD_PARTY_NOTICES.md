@@ -12,5 +12,7 @@ ADNovelFactory's source is Apache-2.0. The following optional tools, services, a
 | NorthDipper | Optional remote model relay | No | Provider terms, privacy policy, and pricing |
 | User-selected model weights | Local model content | No | The selected model repository's license |
 | GitHub Actions | CI, CodeQL, and dependency review | No runtime bundling | GitHub and each Action repository's terms |
+| [Yunshiro/yunn-skills qimao-novel-scraper](https://github.com/Yunshiro/yunn-skills/tree/main/skills/qimao-novel-scraper) | Workflow design reference for ranking-to-topic research | No | No code or scraped content is bundled; repository terms apply to the reference |
+| [七猫中文网](https://www.qimao.com/) | User-triggered public ranking metadata source | No | Qimao site terms and copyright statement |
 
 The repository does not redistribute model weights, third-party API credentials, `uv`, MLX, or `mlx-lm`. The application icon was generated for this project and is licensed with the repository as recorded in `NOTICE`.

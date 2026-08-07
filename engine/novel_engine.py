@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # 让 import ro
 import roster as roster_mod
 import truth as truth_mod
 import story_state as story_state_mod
+import topic_research as topic_research_mod
 
 # NorthDipper 中转站（默认）
 NORTHDIPPER_ENDPOINT = "https://northdipper.ai/v1/chat/completions"
@@ -543,9 +544,75 @@ def _regression_truth_delta(stage: str, user: str) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2)
 
 
+def _regression_topic_candidates() -> str:
+    return json.dumps({
+        "candidates": [
+            {
+                "title": "回声巡检员",
+                "alternate_titles": ["我在旧档案里追凶", "每份记录都在说谎"],
+                "audience_channel": "male",
+                "primary_genre": "xuanyi",
+                "genre_tags": ["mystery_case", "counterattack"],
+                "tone_tags": ["悬疑", "群像"],
+                "seed": "一名城市设施巡检员发现，每次修正旧档案中的一处错误，现实都会多出一件只有他记得的案件。他必须用现场证据判断哪份记录才是真实。",
+                "core_hook": "改正档案会改写现实，但主角只能信现场证据。",
+                "protagonist": "城市设施巡检员",
+                "contrast": "最不起眼的基层工位，却是唯一能发现现实被改写的人。",
+                "mechanism": "错误档案只能修正一次，且每次都会永久丢失一段个人记忆。",
+                "key_relationships": ["与法医搭档互相校验证据", "与档案室管理员形成信任拉扯"],
+                "opening_plan": ["第1章：巡检单上出现尚未发生的死亡记录。", "第2章：主角修正时间后，死者复活但案发现场仍在。", "第3章：现场证据指向主角丢失的一段记忆。"],
+                "differentiation": "以城市基础设施和证据闭环为核心，不使用榜单作品的人物、关系或情节。",
+                "evidence": ["榜单中强冲突与身份反差标题信号活跃", "悬疑机制可以在前三章快速兑现"],
+                "risks": ["规则过多会压低追读，需要保持单一核心代价", "榜单快照不能证明收益"],
+                "confidence": "medium",
+            },
+            {
+                "title": "末班公交不载活人",
+                "alternate_titles": ["我给异常站点当售票员", "零点后的第十三站"],
+                "audience_channel": "male",
+                "primary_genre": "xuanyi",
+                "genre_tags": ["infinite_flow", "mystery_case"],
+                "tone_tags": ["暗黑", "悬疑"],
+                "seed": "失业青年成为末班公交售票员，只有他能看见乘客车票上的死亡时间。每晚他必须在终点前找出一张伪造车票，否则全车人都会被留在不存在的站点。",
+                "core_hook": "一辆公交车就是每晚更新的生存谜面。",
+                "protagonist": "临时售票员",
+                "contrast": "对城市一无所知的外地人，却要保护熟悉每个站点的乘客。",
+                "mechanism": "车票只显示一条可验证的死亡线索，判断错误会使下一站永久消失。",
+                "key_relationships": ["与只说站名的老司机合作", "与每晚都在同一站上车的女孩互相试探"],
+                "opening_plan": ["第1章：第一张车票写着主角自己的死亡时间。", "第2章：他用线索救下乘客，却让一座站牌从地图上消失。", "第3章：伪造车票的持有人认得主角失踪多年的兄长。"],
+                "differentiation": "固定公交线构成封闭谜面，依靠可验证车票而非通用系统升级。",
+                "evidence": ["题材场景与疑问钩子易于形成一句话卖点", "章末可用新站点稳定制造追读点"],
+                "risks": ["单元结构可能重复，需要长线人物目标", "需避免套用常见规则怪谈桥段"],
+                "confidence": "medium",
+            },
+            {
+                "title": "我的废品站通往灾后世界",
+                "alternate_titles": ["今日废铁，明日救命", "我用破烂换回一座城"],
+                "audience_channel": "male",
+                "primary_genre": "kehuan",
+                "genre_tags": ["apocalypse", "business", "counterattack"],
+                "tone_tags": ["爽文", "群像"],
+                "seed": "废品回收站老板发现一台只在雨夜启动的压缩机，能把现代废品送往灾后城市换取未来材料。每次交易都会使两个世界的灾难时钟同时向前走一格。",
+                "core_hook": "别人眼里的破烂，是未来城市的救命物资。",
+                "protagonist": "濒临破产的废品站老板",
+                "contrast": "处理最廉价物品的人，却掌握两个世界最稀缺的交易渠道。",
+                "mechanism": "只能交易被原主人明确废弃的物品，且必须公开记账才能保持通道。",
+                "key_relationships": ["与灾后城市物资官建立跨世界信任", "与当地拆迁队在现实中对抗"],
+                "opening_plan": ["第1章：破产当夜，一箱废弃滤芯换回一枚未来电池。", "第2章：主角用电池解决断电危机，却看到灾难时钟第一次前进。", "第3章：未来买家提出一张无法完成的城市救援清单。"],
+                "differentiation": "以公开记账和废弃物权属为规则，把经营爽点与道德选择绑定。",
+                "evidence": ["身份反差和金手指信号可以组成清晰标题", "经营结构适合长篇持续扩展"],
+                "risks": ["交易规则若失去代价会快速失压", "长篇需要在经营之外建立人物弧线"],
+                "confidence": "medium",
+            },
+        ]
+    }, ensure_ascii=False, indent=2)
+
+
 def _call_regression_role(prov: dict, model: str, role: dict, user: str,
                           stage: str, max_tokens: int = 4000) -> dict:
     normalized = (stage or "").upper()
+    if normalized.startswith("S-1_TOPIC"):
+        return _regression_response(_regression_topic_candidates())
     if normalized.startswith("TRUTH"):
         return _regression_response(_regression_truth_delta(stage, user))
     if normalized == "L0":
@@ -979,6 +1046,253 @@ def _local_result(text: str, stage: str, verdict: str = "") -> dict:
     if verdict:
         out["verdict"] = verdict
     return out
+
+
+_TOPIC_PRIMARY_GENRES = {
+    "xuanhuan", "xianxia", "dushi", "lishi", "kehuan", "youxi", "qihuan", "wuxia",
+    "xuanyi", "guyan", "xianyan", "xuanhuan_yanqing", "xianxia_qiyuan", "qingchun", "danmei",
+}
+_TOPIC_GENRE_TAGS = {
+    "eastern_xuanhuan", "eastern_xianxia", "cultivation", "rebirth", "transmigration", "system",
+    "apocalypse", "infinite_flow", "mystery_case", "court_intrigue", "business", "farming",
+    "sweet_romance", "strong_female", "no_cp", "double_male", "double_female", "revenge",
+    "counterattack", "slice_of_life",
+}
+_TOPIC_TONE_TAGS = {"爽文", "热血", "轻松", "群像", "悬疑", "甜宠", "虐恋", "暗黑", "治愈", "权谋"}
+
+
+def research_market(project_dir: str, payload: dict) -> dict:
+    """S-1：只抓固定公开榜单元数据，并在本地生成可审计统计。"""
+    if not project_dir:
+        return {"ok": False, "error": "请先创建或选择项目，再进行选题调研。", "stage": "S-1_RESEARCH"}
+    try:
+        result = topic_research_mod.collect(
+            project_dir,
+            channel=payload.get("channel", "boy"),
+            ranking=payload.get("ranking", "new"),
+            period=payload.get("period", "date"),
+            limit=payload.get("limit", 20),
+            scope=payload.get("scope", "channel"),
+            force=bool(payload.get("force", False)),
+        )
+    except Exception as exc:
+        return {"ok": False, "error": f"公开榜单扫描失败：{exc}", "stage": "S-1_RESEARCH"}
+    out = _local_result(result.get("report", ""), "S-1_RESEARCH")
+    out["market_research"] = result.get("snapshot") or {}
+    out["cached"] = bool(result.get("cached"))
+    out["artifact"] = "S-1_market_research.json"
+    return out
+
+
+def topic_research_get(project_dir: str, payload: dict) -> dict:
+    snapshot = topic_research_mod.load_snapshot(project_dir)
+    archive = topic_research_mod.load_candidates(project_dir)
+    out = _local_result(topic_research_mod.snapshot_report(snapshot) if snapshot else "", "S-1_GET")
+    out["market_research"] = snapshot or None
+    out["topic_candidates"] = archive.get("candidates") or []
+    return out
+
+
+def _topic_text(value, limit: int) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def _topic_list(value, item_limit: int, count_limit: int) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out = []
+    for item in value:
+        text = _topic_text(item, item_limit)
+        if text and text not in out:
+            out.append(text)
+        if len(out) >= count_limit:
+            break
+    return out
+
+
+def _topic_title_key(value: str) -> str:
+    return re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "", value or "").lower()
+
+
+def _topic_title_conflict(title: str, source_titles: list[str]) -> bool:
+    candidate = _topic_title_key(title)
+    if len(candidate) < 4:
+        return True
+    for source in source_titles:
+        key = _topic_title_key(source)
+        if not key:
+            continue
+        if candidate == key or (len(key) >= 5 and (candidate in key or key in candidate)):
+            return True
+        if difflib.SequenceMatcher(None, candidate, key).ratio() >= 0.78:
+            return True
+    return False
+
+
+def _topic_representative_entries(snapshot: dict, limit: int = 120) -> list[dict]:
+    entries = [item for item in snapshot.get("entries", []) if isinstance(item, dict)]
+    if snapshot.get("channel") != "all":
+        return entries[:limit]
+    selected = []
+    selected_ids = set()
+    per_channel = max(1, limit // 2)
+    for channel in ("boy", "girl"):
+        channel_entries = [
+            item for item in entries
+            if any(row.get("channel") == channel for row in item.get("appearances", []) if isinstance(row, dict))
+        ]
+        for item in channel_entries[:per_channel]:
+            key = str(item.get("book_id") or item.get("title") or "")
+            if key and key not in selected_ids:
+                selected.append(item)
+                selected_ids.add(key)
+    for item in entries:
+        if len(selected) >= limit:
+            break
+        key = str(item.get("book_id") or item.get("title") or "")
+        if key and key not in selected_ids:
+            selected.append(item)
+            selected_ids.add(key)
+    return selected[:limit]
+
+
+def _sanitize_topic_candidates(raw: dict, snapshot: dict) -> tuple[list[dict], list[str]]:
+    rows = raw.get("candidates") if isinstance(raw, dict) else None
+    if not isinstance(rows, list):
+        return [], ["根对象缺少 candidates 数组"]
+    source_titles = [str(item.get("title") or "") for item in snapshot.get("entries", []) if isinstance(item, dict)]
+    accepted = []
+    problems = []
+    seen_titles = set()
+    for index, item in enumerate(rows[:5], 1):
+        if not isinstance(item, dict):
+            problems.append(f"候选 {index} 不是对象")
+            continue
+        title = _topic_text(item.get("title"), 40)
+        audience = _topic_text(item.get("audience_channel"), 16)
+        primary = _topic_text(item.get("primary_genre"), 32)
+        genre_tags = [tag for tag in _topic_list(item.get("genre_tags"), 32, 6) if tag in _TOPIC_GENRE_TAGS]
+        tone_tags = [tag for tag in _topic_list(item.get("tone_tags"), 12, 5) if tag in _TOPIC_TONE_TAGS]
+        seed = _topic_text(item.get("seed"), 500)
+        hook = _topic_text(item.get("core_hook"), 180)
+        opening = _topic_list(item.get("opening_plan"), 220, 3)
+        if title in seen_titles:
+            problems.append(f"候选 {index} 与另一候选重名")
+            continue
+        if _topic_title_conflict(title, source_titles):
+            problems.append(f"候选 {index} 的书名与榜单来源过近，已拒绝")
+            continue
+        if audience not in {"male", "female", "general", "experimental"}:
+            problems.append(f"候选 {index} 的 audience_channel 不在 S0 白名单")
+            continue
+        if primary not in _TOPIC_PRIMARY_GENRES:
+            problems.append(f"候选 {index} 的 primary_genre 不在 S0 白名单")
+            continue
+        if len(seed) < 12:
+            problems.append(f"候选 {index} 的 seed 过短（至少 12 字）")
+            continue
+        if len(hook) < 12:
+            problems.append(f"候选 {index} 的 core_hook 过短（至少 12 字）")
+            continue
+        if len(opening) != 3 or any(len(row) < 8 for row in opening):
+            problems.append(f"候选 {index} 的 opening_plan 必须包含 3 条完整章节承诺")
+            continue
+        if len(seed) < 35:
+            # Small local models often return a concise premise here while supplying
+            # a complete hook. Reuse that accepted material instead of rejecting an
+            # otherwise valid candidate or inventing new story facts.
+            seed = _topic_text(f"{seed}。{hook}", 500)
+        candidate = {
+            "id": f"topic-{len(accepted) + 1}",
+            "title": title,
+            "alternate_titles": _topic_list(item.get("alternate_titles"), 40, 3),
+            "audience_channel": audience,
+            "primary_genre": primary,
+            "genre_tags": genre_tags,
+            "tone_tags": tone_tags,
+            "seed": seed,
+            "core_hook": hook,
+            "protagonist": _topic_text(item.get("protagonist"), 100),
+            "contrast": _topic_text(item.get("contrast"), 180),
+            "mechanism": _topic_text(item.get("mechanism"), 240),
+            "key_relationships": _topic_list(item.get("key_relationships"), 160, 4),
+            "opening_plan": opening,
+            "differentiation": _topic_text(item.get("differentiation"), 260),
+            "evidence": _topic_list(item.get("evidence"), 180, 4),
+            "risks": _topic_list(item.get("risks"), 180, 4),
+            "confidence": _topic_text(item.get("confidence"), 20) or "medium",
+        }
+        seen_titles.add(title)
+        accepted.append(candidate)
+    if not 2 <= len(accepted) <= 3:
+        problems.append(f"有效候选必须为 2-3 个，当前只有 {len(accepted)} 个")
+    return accepted[:3], problems
+
+
+def generate_topic_candidates(project_dir: str, payload: dict) -> dict:
+    snapshot = topic_research_mod.load_snapshot(project_dir)
+    if not snapshot or not snapshot.get("entries"):
+        return {"ok": False, "error": "还没有可用的 S-1 榜单快照，请先扫描公开榜单。", "stage": "S-1_TOPIC_CANDIDATES"}
+    role = roster_mod.get_role(project_dir, "market_analyst")
+    if role is None:
+        roster_mod.save_roster(project_dir, roster_mod.load_roster(project_dir))
+        role = roster_mod.get_role(project_dir, "market_analyst")
+    problems = roster_mod.validate_card(role) if role else ["选题分析师角色卡不存在"]
+    if problems:
+        return {"ok": False, "error": "选题分析师未通过上岗校验：" + "；".join(problems), "stage": "S-1_TOPIC_CANDIDATES"}
+    representative_entries = _topic_representative_entries(snapshot)
+    safe_entries = [{
+        "best_rank": item.get("best_rank", item.get("rank")),
+        "appearance_count": item.get("appearance_count", 1),
+        "source_hits": [
+            row.get("source_id") for row in item.get("appearances", [])[:8] if isinstance(row, dict)
+        ],
+        "title": item.get("title"), "category": item.get("category"),
+        "subcategory": item.get("subcategory"), "status": item.get("status"),
+        "word_count": item.get("word_count"), "heat": item.get("heat"),
+        "updated_at": item.get("updated_at"),
+    } for item in representative_entries]
+    prompt = f"""根据以下公开榜单元数据和本地统计，提出 3 个彼此明显不同的原创小说选题。
+
+严格边界：
+1. 来源书名只用于分析标题信号，禁止复用或近似改写；禁止推测、复述来源作品的人物、关系、情节、设定或正文。
+2. 榜单快照不等于市场需求、签约概率、流量或收益证明，风险项必须写明不确定性。
+3. audience_channel 只能是 male/female/general/experimental。
+4. primary_genre 只能从 {sorted(_TOPIC_PRIMARY_GENRES)} 中选择；genre_tags 只能从 {sorted(_TOPIC_GENRE_TAGS)} 中选择；tone_tags 只能从 {sorted(_TOPIC_TONE_TAGS)} 中选择。
+5. 每个候选必须给出 3 条 opening_plan，分别对应前三章的冲突、选择与直接后果。
+6. 只输出严格 JSON：{{"candidates": [{{"title":"", "alternate_titles":[], "audience_channel":"", "primary_genre":"", "genre_tags":[], "tone_tags":[], "seed":"", "core_hook":"", "protagonist":"", "contrast":"", "mechanism":"", "key_relationships":[], "opening_plan":[], "differentiation":"", "evidence":[], "risks":[], "confidence":"medium"}}]}}。
+
+【本地统计】
+{json.dumps(snapshot.get('stats') or {}, ensure_ascii=False)}
+
+【代表性榜单元数据（{len(safe_entries)} / {len(snapshot.get('entries', []))} 本；完整样本已进入上方本地统计）】
+{json.dumps(safe_entries, ensure_ascii=False)}
+"""
+    result = _run_role(project_dir, role, prompt, "S-1_TOPIC_CANDIDATES",
+                       model_override=payload.get("model", ""), max_tokens=6000)
+    if not result.get("ok"):
+        return result
+    parsed = _json_object_from_text(result.get("text") or "")
+    candidates, validation = _sanitize_topic_candidates(parsed, snapshot)
+    if validation or len(candidates) < 2:
+        failed = dict(result)
+        failed["ok"] = False
+        failed["error"] = "选题候选未通过结构/原创性校验：" + "；".join(validation[:8])
+        failed["topic_candidates"] = candidates
+        return failed
+    try:
+        saved = topic_research_mod.save_candidates(
+            project_dir, snapshot, candidates, result.get("model", ""), result.get("provider", "")
+        )
+    except Exception as exc:
+        failed = dict(result)
+        failed["ok"] = False
+        failed["error"] = f"选题候选写盘失败，未进入 S0：{exc}"
+        return failed
+    result["text"] = saved.get("report", "")
+    result["topic_candidates"] = candidates
+    result["artifact"] = "S-1_topic_candidates.json"
+    return result
 
 
 def gen_bible(project_dir: str, payload: dict) -> dict:
@@ -7972,6 +8286,12 @@ def main():
                        "model": _resolve_model("", prov)}
         elif action == "probe_providers":
             out = probe_providers(payload)
+        elif action == "research_market":
+            out = research_market(project_dir, payload)
+        elif action == "topic_research_get":
+            out = topic_research_get(project_dir, payload)
+        elif action == "generate_topic_candidates":
+            out = generate_topic_candidates(project_dir, payload)
         elif action == "gen_bible":
             out = gen_bible(project_dir, payload)
         elif action == "gen_characters":

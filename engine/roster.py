@@ -56,6 +56,18 @@ def default_roster() -> list:
     model 一律 "default" → 由项目默认 provider 决定，也可在角色卡上单独修改。"""
     return [
         {
+            "id": "market_analyst", "name": "选题分析师",
+            "duty": "依据 S-1 公开榜单元数据提出原创选题候选，不抓正文、不复刻榜单作品。",
+            "consumes": ["S-1_公开榜单快照"], "produces": ["S-1_选题候选"],
+            "model": "default", "reviews": [], "reviewed_by": [],
+            "system": (
+                "你是小说产线的「选题分析师」。输入只有公开榜单元数据与本地统计，不能索取、猜测或复述榜单作品正文、简介、人物关系和具体情节。"
+                "你要提出 3 个彼此有明显差异的原创立项假设，并把可见趋势转化为频道、类型、标题钩子、主角反差、核心机制和前三章承诺。"
+                "禁止照搬来源书名、专名、人物、关系、桥段或世界观；不得声称榜单快照能证明市场需求、签约、流量或收益。"
+                "只输出合法 JSON 对象，不要 Markdown 或解释。"
+            ),
+        },
+        {
             "id": "chief_writer", "name": "总编剧",
             "duty": "把一句故事种子立成《圣经》(L0)：核心、世界设定、人物、冲突、基调。",
             "consumes": ["种子"], "produces": ["L0_圣经"],
@@ -156,7 +168,7 @@ def _with_default_roles(roster: dict) -> dict:
             merged.append(role)
     out = dict(roster)
     out["roles"] = merged
-    out["version"] = max(int(out.get("version", 1) or 1), 2)
+    out["version"] = max(int(out.get("version", 1) or 1), 3)
     return out
 
 
@@ -174,7 +186,7 @@ def load_roster(project_dir: str) -> dict:
             return merged
         except Exception:
             pass
-    return {"roles": default_roster(), "version": 2}
+    return {"roles": default_roster(), "version": 3}
 
 
 def save_roster(project_dir: str, roster: dict):

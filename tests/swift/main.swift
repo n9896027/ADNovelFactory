@@ -89,12 +89,51 @@ func testChapterQueueParsing() throws {
     try expect(reloaded.map(\.status.rawValue) == chapters.map(\.status.rawValue), "chapter queue status did not round trip")
 }
 
+func testMarketResearchSnapshotCompatibility() throws {
+    let matrixJSON = """
+    {
+      "source": {"id":"qimao_public_rankings","label":"七猫中文网公开榜单","url":"https://www.qimao.com/paihang/"},
+      "sources": [{"id":"boy:new:date","label":"男频 / 新书榜 / 日榜","url":"https://www.qimao.com/paihang/boy/new/date/","entry_count":20}],
+      "scope":"channel","scope_label":"频道全榜","channel":"boy","channel_label":"男频",
+      "ranking":"all","ranking_label":"5 类榜单","period":"all","period_label":"日榜 + 月榜（可用项）",
+      "requested_limit":20,"fetched_at":"2026-08-07T00:00:00Z",
+      "entries":[{
+        "rank":1,"best_rank":1,"appearance_count":2,"book_id":"1","title":"测试书名","author":"",
+        "category":"悬疑","subcategory":"推理悬疑","status":"连载中","word_count_label":"20万字",
+        "word_count":200000,"heat_label":"10万","heat":100000,"rank_tag":"","updated_at":"2026-08-07 01:00:00",
+        "url":"https://www.qimao.com/shuku/1/","appearances":[{"source_id":"boy:new:date","source_label":"男频 / 新书榜 / 日榜","channel":"boy","ranking":"new","period":"date","rank":1,"heat":100000}]
+      }],
+      "stats":{"sample_size":1,"observation_count":2,"source_count":1,"cross_list_books":1,"cross_list_share":1.0,
+        "genres":[],"subgenres":[],"total_heat":100000,"top3_heat_share":1.0,"median_word_count":200000,
+        "updated_today":1,"title_signals":{}}
+    }
+    """
+    let matrix = try JSONDecoder().decode(MarketResearchSnapshot.self, from: Data(matrixJSON.utf8))
+    try expect(matrix.scope == "channel", "matrix scope did not decode")
+    try expect(matrix.stats.observationCount == 2 && matrix.stats.crossListBooks == 1, "matrix statistics did not decode")
+    try expect(matrix.entries.first?.appearanceCount == 2, "matrix appearances did not decode")
+
+    let legacyJSON = """
+    {
+      "source":{"id":"qimao_public_rankings","label":"七猫中文网公开榜单","url":"https://www.qimao.com/paihang/boy/new/date/"},
+      "channel":"boy","channel_label":"男频","ranking":"new","ranking_label":"新书榜","period":"date","period_label":"日榜",
+      "requested_limit":20,"fetched_at":"2026-08-07T00:00:00Z",
+      "entries":[{"rank":1,"book_id":"1","title":"旧快照","author":"","category":"悬疑","subcategory":"","status":"连载中","word_count_label":"10万字","word_count":100000,"heat_label":"1万","heat":10000,"rank_tag":"","updated_at":"","url":"https://www.qimao.com/shuku/1/"}],
+      "stats":{"sample_size":1,"genres":[],"subgenres":[],"total_heat":10000,"top3_heat_share":1.0,"median_word_count":100000,"updated_today":0,"title_signals":{}}
+    }
+    """
+    let legacy = try JSONDecoder().decode(MarketResearchSnapshot.self, from: Data(legacyJSON.utf8))
+    try expect(legacy.scope == nil, "legacy snapshot unexpectedly gained a scope")
+    try expect(legacy.stats.observationCount == 1 && legacy.stats.sourceCount == 1, "legacy statistics defaults are incompatible")
+}
+
 do {
     try testNormalizationIsDeterministic()
     try testRevisionChangesOnlyWithContent()
     try testProjectSpecRoundTrip()
     try testChapterQueueParsing()
-    print("OK: Swift model smoke tests (4 passed)")
+    try testMarketResearchSnapshotCompatibility()
+    print("OK: Swift model smoke tests (5 passed)")
 } catch {
     fputs("ERROR: Swift model smoke test failed: \(error)\n", stderr)
     exit(1)

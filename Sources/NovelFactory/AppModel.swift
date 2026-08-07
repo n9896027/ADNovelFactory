@@ -275,6 +275,16 @@ final class AppModel: ObservableObject {
     @Published var bibleText = ""
     @Published var characterText = ""
     @Published var characterLedgerRunning = false
+    @Published var topicResearchChannel = "boy"
+    @Published var topicResearchRanking = "new"
+    @Published var topicResearchPeriod = "date"
+    @Published var topicResearchScope = "channel"
+    @Published var topicResearchLimit = 20
+    @Published var topicResearchSnapshot: MarketResearchSnapshot?
+    @Published var topicResearchText = ""
+    @Published var topicCandidates: [TopicCandidate] = []
+    @Published var topicResearchRunning = false
+    @Published var topicCandidatesRunning = false
     @Published var running = false
     @Published var status = "新建项目或从列表选择已有项目继续。"
     @Published var lastCostCNY: Double? = nil
@@ -439,6 +449,16 @@ final class AppModel: ObservableObject {
         bibleText = ""
         characterText = ""
         characterLedgerRunning = false
+        topicResearchChannel = "boy"
+        topicResearchRanking = "new"
+        topicResearchPeriod = "date"
+        topicResearchScope = "channel"
+        topicResearchLimit = 20
+        topicResearchSnapshot = nil
+        topicResearchText = ""
+        topicCandidates = []
+        topicResearchRunning = false
+        topicCandidatesRunning = false
         outlineText = ""
         outlineDraft = ""
         outlineRevisionMode = false
@@ -823,7 +843,7 @@ final class AppModel: ObservableObject {
 
     private func bestTier(for roleID: String) -> String {
         switch roleID {
-        case "chief_writer", "architect", "structure_auditor", "batch_auditor":
+        case "market_analyst", "chief_writer", "architect", "structure_auditor", "batch_auditor":
             return "quality"
         case "truth_archivist":
             return "fast"
@@ -844,7 +864,7 @@ final class AppModel: ObservableObject {
         let modelName = option.modelName.lowercased()
         let providerID = option.providerID.lowercased()
         var score = 0
-        let judgmentRoleIDs = ["chief_writer", "architect", "structure_auditor", "batch_auditor"]
+        let judgmentRoleIDs = ["market_analyst", "chief_writer", "architect", "structure_auditor", "batch_auditor"]
         let providerProfile = (engineConfig.providers ?? EngineProviderProfile.defaultProfiles)[option.providerID]
         let baseURL = providerProfile?.baseURL.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let defaultModel = providerProfile?.defaultModel.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
@@ -1052,6 +1072,7 @@ final class AppModel: ObservableObject {
         projectSpec = storedSpec
         title = storedSpec.title.isEmpty ? entry.title : storedSpec.title
         seed = storedSpec.seed.isEmpty ? entry.seed : storedSpec.seed
+        loadTopicResearchFromDisk(projectDir: dir)
         bibleText = (try? String(contentsOfFile: dir + "/L0_bible.md", encoding: .utf8)) ?? ""
         characterText = readCharacterText(projectDir: dir)
         outlineText = (try? String(contentsOfFile: dir + "/L2_outline.md", encoding: .utf8)) ?? ""
@@ -1081,6 +1102,29 @@ final class AppModel: ObservableObject {
         structureGateCharactersSHA256 = ""
         loadStructureGate(projectDir: dir)
         refreshOutlineWorkbench()
+    }
+
+    private func loadTopicResearchFromDisk(projectDir: String) {
+        let decoder = JSONDecoder()
+        if let data = FileManager.default.contents(atPath: projectDir + "/S-1_market_research.json"),
+           let snapshot = try? decoder.decode(MarketResearchSnapshot.self, from: data) {
+            topicResearchSnapshot = snapshot
+            topicResearchScope = snapshot.scope ?? "single"
+            topicResearchChannel = snapshot.channel == "girl" ? "girl" : "boy"
+            topicResearchRanking = ["new", "hot", "over", "collect", "update"].contains(snapshot.ranking)
+                ? snapshot.ranking : "new"
+            topicResearchPeriod = ["date", "month"].contains(snapshot.period) ? snapshot.period : "date"
+            topicResearchLimit = snapshot.requestedLimit
+        } else {
+            topicResearchSnapshot = nil
+        }
+        topicResearchText = (try? String(contentsOfFile: projectDir + "/S-1_market_research.md", encoding: .utf8)) ?? ""
+        if let data = FileManager.default.contents(atPath: projectDir + "/S-1_topic_candidates.json"),
+           let archive = try? decoder.decode(TopicCandidateArchive.self, from: data) {
+            topicCandidates = archive.candidates
+        } else {
+            topicCandidates = []
+        }
     }
 
     private func clearBeatsArtifacts(projectDir: String) {
@@ -3934,7 +3978,8 @@ final class AppModel: ObservableObject {
                                     elapsed: nil, error: error, msg: nil, provider: "local", verdict: "检查失败",
                                     selfAuditVerdict: nil, selfAuditReport: nil, truth: nil, truthStats: nil,
                                     world: nil, foreshadowing: nil, stateStats: nil, probeResults: nil,
-                                    finalRepairTasks: nil, checkerReport: nil, partial: nil, progress: nil,
+                                    finalRepairTasks: nil, checkerReport: nil, marketResearch: nil, topicCandidates: nil,
+                                    partial: nil, progress: nil,
                                     completedChapters: nil, totalChapters: nil, remainingChapters: nil)
         updateChapterCandidateCheckerRecord(projectDir: projectDir, stage: stage, chapterID: chapterID,
                                             candidatePath: candidatePath, result: fallback, reportText: report)
@@ -4542,6 +4587,91 @@ final class AppModel: ObservableObject {
             projectSpec.toneTags.append(tag)
         }
         projectSpec = draftProjectSpec
+    }
+
+    func scanTopicMarket(force: Bool = false) {
+        guard !running, !topicResearchRunning, !topicCandidatesRunning else { return }
+        let project = ensureProject()
+        topicResearchRunning = true
+        status = topicResearchScope == "single"
+            ? "正在读取七猫公开榜单元数据并做本地统计…"
+            : "正在扫描七猫公开榜单矩阵、去重并计算跨榜覆盖…"
+        Task {
+            do {
+                let result = try await Engine.call(
+                    action: "research_market",
+                    projectDir: project.dir,
+                    payload: [
+                        "channel": topicResearchChannel,
+                        "ranking": topicResearchRanking,
+                        "period": topicResearchPeriod,
+                        "scope": topicResearchScope,
+                        "limit": topicResearchLimit,
+                        "force": force
+                    ],
+                    timeout: 45
+                )
+                if result.ok, let snapshot = result.marketResearch {
+                    topicResearchSnapshot = snapshot
+                    topicResearchText = result.text ?? ""
+                    topicCandidates = []
+                    status = "✓ 已完成 \(snapshot.stats.sourceCount) 个榜单、\(snapshot.stats.observationCount) 条观察，去重后 \(snapshot.entries.count) 本；不是收益证明。"
+                } else {
+                    status = "✗ " + (result.error ?? "公开榜单扫描失败")
+                }
+            } catch {
+                status = "✗ " + error.localizedDescription
+            }
+            topicResearchRunning = false
+        }
+    }
+
+    func generateTopicCandidates() {
+        guard !running, !topicResearchRunning, !topicCandidatesRunning,
+              let project = currentProject, topicResearchSnapshot != nil else {
+            status = "请先扫描公开榜单，再生成选题候选。"
+            return
+        }
+        topicCandidatesRunning = true
+        status = "选题分析师正在把榜单统计转化为 3 个原创立项假设…"
+        Task {
+            do {
+                let result = try await Engine.call(
+                    action: "generate_topic_candidates",
+                    projectDir: project.dir,
+                    payload: [:],
+                    timeout: 360
+                )
+                recordEngineMeta(result)
+                if result.ok, let candidates = result.topicCandidates, !candidates.isEmpty {
+                    topicCandidates = candidates
+                    status = "✓ 已生成 \(candidates.count) 个候选。选择一个填入 S0 后仍需人工检查并保存规格。"
+                } else {
+                    status = "✗ " + (result.error ?? "选题候选生成失败")
+                }
+            } catch {
+                status = "✗ " + error.localizedDescription
+            }
+            topicCandidatesRunning = false
+        }
+    }
+
+    func adoptTopicCandidate(_ candidate: TopicCandidate) {
+        let validPrimary = Set(NovelTaxonomy.primaryGenres.map(\.id))
+        let validGenreTags = Set(NovelTaxonomy.genreTags.map(\.id))
+        guard let audience = AudienceChannel(rawValue: candidate.audienceChannel),
+              validPrimary.contains(candidate.primaryGenre) else {
+            status = "✗ 候选的频道或主类型不在当前 S0 分类库，已拒绝采用。"
+            return
+        }
+        title = candidate.title
+        seed = candidate.seed
+        projectSpec.audienceChannel = audience
+        projectSpec.primaryGenre = candidate.primaryGenre
+        projectSpec.genreTags = Array(Set(candidate.genreTags.filter(validGenreTags.contains) + [candidate.primaryGenre])).sorted()
+        projectSpec.toneTags = candidate.toneTags.filter { NovelTaxonomy.toneTags.contains($0) }
+        projectSpec = draftProjectSpec
+        status = "✓ 已把「\(candidate.title)」填入 S0。请检查篇幅和章节数，再点「保存规格」。"
     }
 
     private func updateProgress(_ p: ProjectProgress) {

@@ -8,6 +8,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 swiftc \
   "$ROOT/Sources/NovelFactory/ProjectSpec.swift" \
   "$ROOT/Sources/NovelFactory/ChapterQueue.swift" \
+  "$ROOT/Sources/NovelFactory/Models.swift" \
   "$ROOT/tests/swift/main.swift" \
   -o "$TMP_DIR/adnovelfactory-swift-tests"
 
