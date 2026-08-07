@@ -90,6 +90,161 @@ def test_action_contract() -> None:
     ok(f"action contract: {len(swift_actions)} Swift actions are routed")
 
 
+def qimao_rank_fixture() -> str:
+    rows = []
+    books = [
+        ("900001", "山城旧事簿", "悬疑", "推理悬疑", "12.5", "万"),
+        ("900002", "雨夜候车室", "都市", "都市生活", "9.8", "万"),
+        ("900003", "长街灯火录", "现代言情", "总裁豪门", "76000", ""),
+        ("900004", "第七码头", "科幻", "未来世界", "6.2", "万"),
+        ("900005", "春山有信", "古代言情", "宫闱宅斗", "51000", ""),
+    ]
+    for rank, (book_id, title, category, subcategory, heat, unit) in enumerate(books, 1):
+        rows.append(f'''<li class="rank-list-item">
+          <a href="https://www.qimao.com/shuku/{book_id}/"><span class="rank-number">{rank}</span></a>
+          <a href="https://www.qimao.com/shuku/{book_id}/" class="s-book-title">{title}</a>
+          <span class="s-book-info"><a>测试作者{rank}</a><a>{category}</a><a>{subcategory}</a><em>连载中</em><em>{10 + rank}.5万字</em></span>
+          <span class="s-book-intro">这段简介绝不能进入快照-{rank}</span>
+          <span class="s-book-update"><a>最近更新 第{rank}章</a><em>2026-08-07 0{rank}:00:00</em></span>
+          <span class="rank-tag"><em>上升</em></span>
+          <em class="rank-num">{heat}</em><em class="rank-unit">{unit}</em>
+        </li>''')
+    return "<html><body><ul class=\"rank-list\">" + "".join(rows) + "</ul></body></html>"
+
+
+def test_topic_research_metadata_boundary(tmp: pathlib.Path) -> None:
+    sys.path.insert(0, str(ROOT / "engine"))
+    import topic_research
+
+    project = tmp / "topic_research_project"
+    project.mkdir()
+    result = topic_research.collect(
+        str(project), channel="boy", ranking="new", period="date", limit=5,
+        scope="single", force=True, html_override=qimao_rank_fixture(),
+    )
+    snapshot = result["snapshot"]
+    if len(snapshot.get("entries") or []) != 5 or snapshot["entries"][0]["title"] != "山城旧事簿":
+        fail(f"topic metadata parser returned wrong entries: {snapshot.get('entries')}")
+    if snapshot.get("stats", {}).get("sample_size") != 5:
+        fail(f"topic statistics returned wrong sample size: {snapshot.get('stats')}")
+    persisted = (project / "S-1_market_research.json").read_text(encoding="utf-8")
+    report = (project / "S-1_market_research.md").read_text(encoding="utf-8")
+    if "这段简介绝不能进入快照" in persisted + report or "s-book-intro" in persisted + report:
+        fail("topic research persisted source blurb or raw HTML")
+    try:
+        topic_research.collect(str(project), channel="all", html_override=qimao_rank_fixture())
+        fail("topic research accepted a non-allowlisted channel")
+    except ValueError:
+        pass
+    matrix = topic_research.collect(
+        str(project), channel="boy", ranking="new", period="date", limit=5,
+        scope="channel", force=True, html_override=qimao_rank_fixture(),
+    )["snapshot"]
+    matrix_stats = matrix.get("stats") or {}
+    if matrix_stats.get("source_count") != 8 or matrix_stats.get("observation_count") != 40:
+        fail(f"topic matrix returned wrong source/observation counts: {matrix_stats}")
+    if matrix_stats.get("sample_size") != 5 or matrix_stats.get("cross_list_books") != 5:
+        fail(f"topic matrix did not deduplicate or count cross-list books: {matrix_stats}")
+    if any(item.get("appearance_count") != 8 for item in matrix.get("entries") or []):
+        fail("topic matrix lost per-book source appearances")
+    old_snapshot = (project / "S-1_market_research.json").read_text(encoding="utf-8")
+    queries = topic_research._collection_queries("boy", "new", "date", "channel")
+    broken_pages = {
+        topic_research._source_id(*query): (qimao_rank_fixture() if index == 0 else "<html></html>")
+        for index, query in enumerate(queries)
+    }
+    try:
+        topic_research.collect(
+            str(project), channel="boy", scope="channel", limit=5, force=True,
+            html_overrides=broken_pages,
+        )
+        fail("topic matrix accepted coverage below the safety threshold")
+    except RuntimeError:
+        pass
+    if (project / "S-1_market_research.json").read_text(encoding="utf-8") != old_snapshot:
+        fail("failed topic matrix overwrote the last valid snapshot")
+    try:
+        topic_research.collect(
+            str(project), channel="boy", scope="unbounded", html_override=qimao_rank_fixture()
+        )
+        fail("topic research accepted an unbounded scope")
+    except ValueError:
+        pass
+    persisted = (project / "S-1_market_research.json").read_text(encoding="utf-8")
+    report = (project / "S-1_market_research.md").read_text(encoding="utf-8")
+    if "这段简介绝不能进入快照" in persisted + report or "s-book-intro" in persisted + report:
+        fail("topic matrix persisted source blurb or raw HTML")
+    ok("topic research parses metadata, expands to a bounded matrix, and excludes source text")
+
+
+def test_topic_candidate_regression(tmp: pathlib.Path) -> None:
+    sys.path.insert(0, str(ROOT / "engine"))
+    import novel_engine
+    import topic_research
+
+    home = tmp / "topic_home"
+    config_dir = home / "ADNovelFactory"
+    config_dir.mkdir(parents=True)
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    write_json(config_dir / "engine_config.json", {
+        "provider": "regression",
+        "providers": {
+            "regression": {
+                "id": "regression", "label": "Regression", "kind": "regression",
+                "enabled": True, "base_url": "", "default_model": "local-regression",
+                "models_text": "local-regression", "api_key_service": "", "timeout": 30,
+                "free_limited": False, "note": "local topic test",
+            }
+        },
+        "agent_models": {
+            "market_analyst": {"tier": "quality", "model_ref": "regression::local-regression"}
+        },
+    })
+    project = tmp / "topic_candidate_project"
+    project.mkdir()
+    topic_research.collect(
+        str(project), channel="boy", ranking="new", period="date", limit=5,
+        scope="single", force=True, html_override=qimao_rank_fixture(),
+    )
+    out = engine_call("generate_topic_candidates", project, env=env)
+    candidates = out.get("topic_candidates") or []
+    if out.get("ok") is not True or len(candidates) != 3:
+        fail(f"regression topic candidates failed: {out}")
+    source_titles = {item["title"] for item in topic_research.load_snapshot(str(project))["entries"]}
+    if any(item.get("title") in source_titles for item in candidates):
+        fail("topic candidates copied a source ranking title")
+    if not (project / "S-1_topic_candidates.json").exists() or not (project / "S-1_topic_candidates.md").exists():
+        fail("validated topic candidates were not persisted")
+    archive = json.loads((project / "S-1_topic_candidates.json").read_text(encoding="utf-8"))
+    if archive.get("policy", {}).get("no_source_text_reproduction") is not True:
+        fail("topic candidate archive lost its source-text boundary")
+    concise = {
+        "audience_channel": "male", "primary_genre": "xuanhuan",
+        "genre_tags": ["system"], "tone_tags": ["悬疑"],
+        "seed": "高武都市里的职业收容机制",
+        "core_hook": "主角能够收容危险职业并提取其能力，但每次使用都会留下可追踪的异常痕迹。",
+        "protagonist": "边缘学生", "contrast": "普通身份与危险能力的反差",
+        "mechanism": "收容、解封、承担代价", "key_relationships": ["收容局调查员"],
+        "opening_plan": ["第一章遭遇失控职业并被迫收容", "第二章使用能力解决危机并暴露痕迹", "第三章面对调查选择隐藏部分真相"],
+        "differentiation": "以职业收容和证据追踪构成持续压力",
+        "evidence": ["跨榜高武题材活跃"], "risks": ["榜单快照不能证明收益"], "confidence": "medium",
+    }
+    concise_raw = {"candidates": [
+        dict(concise, title="雾城收容档案"),
+        dict(concise, title="边关职业簿"),
+        dict(concise, title="荒原禁职录"),
+    ]}
+    normalized, normalization_problems = novel_engine._sanitize_topic_candidates(concise_raw, {"entries": []})
+    if normalization_problems or len(normalized) != 3 or any(len(item["seed"]) < 35 for item in normalized):
+        fail(f"concise but valid topic seeds were not normalized: {normalization_problems} / {normalized}")
+    malformed = {"candidates": [dict(concise, title="缺章候选", opening_plan=["只有一章"])]}
+    _, malformed_problems = novel_engine._sanitize_topic_candidates(malformed, {"entries": []})
+    if not any("opening_plan" in item for item in malformed_problems):
+        fail(f"topic validation did not report the precise missing field: {malformed_problems}")
+    ok("topic analyst produces validated candidates and normalizes concise local-model seeds")
+
+
 def test_terminal_failed_batch_requires_manual_resume() -> None:
     source = (ROOT / "Sources" / "NovelFactory" / "AppModel.swift").read_text(encoding="utf-8")
     if '(state.status == "failed" && state.running > 0)' not in source:
@@ -1178,6 +1333,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="adnf-local-regression-") as raw:
         tmp = pathlib.Path(raw)
         test_action_contract()
+        test_topic_research_metadata_boundary(tmp)
+        test_topic_candidate_regression(tmp)
         test_terminal_failed_batch_requires_manual_resume()
         test_l5_reaudit_uses_current_chapter_state()
         test_gate_blocks_chapter_generation(tmp)

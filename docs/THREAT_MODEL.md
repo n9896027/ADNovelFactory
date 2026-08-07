@@ -17,6 +17,7 @@ This model covers the source-only ADNovelFactory macOS application and its local
 3. **Engine to remote provider.** A selected NorthDipper route receives prompt context over HTTPS. That context can include unpublished manuscript material.
 4. **Engine to local MLX.** Local inference uses the loopback endpoint by default, but the selected model and `mlx-lm` installation remain third-party code and data.
 5. **Repository to build and CI.** Swift/Python toolchains, GitHub Actions, optional MLX packages, and future signing infrastructure are supply-chain boundaries.
+6. **Public ranking pages to S-1 parser.** Remote HTML is untrusted input. Collection is limited to an allowlisted matrix of at most 16 HTTPS ranking routes on `www.qimao.com`, same-origin redirects, a 4 MB per-response cap, request pacing, and metadata-only persistence.
 
 Model text and imported project content are untrusted data. They are not authorization to execute commands, weaken a Gate, access another project, publish a release, or spend beyond a user's provider policy.
 
@@ -31,6 +32,8 @@ Model text and imported project content are untrusted data. They are not authori
 | Duplicate or partial batch work | Task and event journals, run-state heartbeats, idempotent truth merges, and failed-item retry paths reduce duplicate writes and false completion. |
 | Cross-project or arbitrary deletion | Normal pipeline writes target the selected project/export locations. The application does not request administrator privileges or Full Disk Access and does not expose a model-controlled recursive-delete action. |
 | Cost amplification | Successful chapters are not intentionally rerun by recovery paths, and cost is surfaced as an estimate. Provider billing remains authoritative. |
+| Ranking scraper expands into copyrighted text collection | S-1 never requests chapter pages and excludes blurbs/raw HTML from persisted artifacts and model prompts. Per-page rows and total source count are bounded; a matrix below 75% coverage fails without overwriting the last valid snapshot. |
+| Ranking titles leak into generated concepts | Candidate titles are checked against source titles, S0 taxonomy fields are allowlisted, and a human must explicitly adopt and save a candidate. |
 | Workflow supply-chain substitution | Pull-request workflows use read-only permissions, disable checkout credential persistence, and pin third-party Actions to full commit SHAs. `main` requires CI, CodeQL, and dependency review. |
 | Untrusted public binary | The repository currently distributes source only. Stable signing fails closed; no binary may be described as trusted until Developer ID signing, notarization, and independent verification pass. |
 

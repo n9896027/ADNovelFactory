@@ -10,11 +10,14 @@ The current source does not implement a separate analytics, advertising, crash-r
 
 ## Network activity
 
+- When the user starts S-1 topic research, the app sends bounded, rate-limited HTTPS GET requests to fixed public ranking paths on `www.qimao.com`. Depending on the selected scope it reads 1, 8, or 16 pages, with at most 20 ranking rows per page. It persists title/category/word-count/heat/update/ranking metadata and derived statistics only; it does not request chapter pages or persist blurbs or raw HTML.
 - With a NorthDipper route, the app sends the context required for the selected action to that third-party service.
 - With local MLX, model requests use `http://127.0.0.1:8080/v1` by default.
 - Development and installation commands may contact GitHub, `uv`, Python package indexes, or model repositories independently of the app.
 
 Depending on the stage, remote prompts can contain story seeds, specifications, outlines, character cards, truth records, prior summaries, or chapter text. Third-party retention, training, moderation, regional processing, pricing, and account policies are outside this repository's control.
+
+The S-1 ranking snapshot is an observation of visible ranking metadata, not proof of reader demand, contract probability, traffic, or profit. If candidate generation uses a remote provider, the normalized ranking metadata and local statistics are included in that prompt; source blurbs and chapters are not.
 
 ## Credentials
 

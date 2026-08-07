@@ -6,6 +6,10 @@ Projects live under `~/ADNovelFactory/projects/<project-name>/` by default. Do n
 
 | File | Purpose |
 | --- | --- |
+| `S-1_market_research.json` | Bounded public-ranking matrix, per-source results, deduplicated entries, appearances, and local statistics |
+| `S-1_market_research.md` | Human-readable ranking observation report and interpretation boundary |
+| `S-1_topic_candidates.json` | Validated original topic candidates and source-snapshot reference |
+| `S-1_topic_candidates.md` | Human-readable candidate comparison |
 | `project_spec.json` | S0 channel, genre, length, chapter count, and word-count constraints |
 | `L0_bible.md` | Story bible and world premise |
 | `L0_characters.md` | Initial character cards |

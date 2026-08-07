@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @StateObject private var model = AppModel()
-    @State private var selectedTab = 0  // 0=S0 1=圣经 2=人物 3=大纲 4=审查 5=事实 6=章节 7=设置 8=节拍 9=运行
+    @State private var selectedTab = 0  // 10=选题 0=S0 1=圣经 2=人物 3=大纲 4=审查 5=事实 6=章节 7=设置 8=节拍 9=运行
     @State private var settingsSection = 0
     @State private var providerKeyDrafts: [String: String] = [:]
 
@@ -177,6 +177,7 @@ struct RootView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Picker("", selection: $selectedTab) {
+                        Text("选题").tag(10)
                         Text("S0 规格").tag(0)
                         Text("L0 圣经").tag(1)
                         Text("人物").tag(2)
@@ -189,7 +190,7 @@ struct RootView: View {
                         Text("设置").tag(7)
                     }
                     .pickerStyle(.segmented)
-                    .frame(maxWidth: 560)
+                    .frame(maxWidth: 680)
                     Spacer()
                     if let dir = model.projectDir {
                         Button {
@@ -236,7 +237,9 @@ struct RootView: View {
                 }
                 ScrollView {
                     Group {
-                        if selectedTab == 0 {
+                        if selectedTab == 10 {
+                            topicResearchView
+                        } else if selectedTab == 0 {
                             specDetailView
                         } else if selectedTab == 1 {
                             Text(model.bibleText.isEmpty ? "（还没有圣经）" : model.bibleText)
@@ -274,6 +277,7 @@ struct RootView: View {
 
     private var currentTabIsEmpty: Bool {
         switch selectedTab {
+        case 10: return model.topicResearchSnapshot == nil && model.topicCandidates.isEmpty
         case 0: return false
         case 1: return model.bibleText.isEmpty
         case 2: return model.characterText.isEmpty
@@ -291,6 +295,332 @@ struct RootView: View {
         mutate(&spec)
         model.projectSpec = spec
         model.projectSpec = model.draftProjectSpec
+    }
+
+    @ViewBuilder
+    var topicResearchView: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("S-1 选题调研")
+                        .font(.title3.weight(.semibold))
+                    Text("公开榜单元数据 · 本地统计 · 原创候选")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let snapshot = model.topicResearchSnapshot {
+                    Text(snapshot.fetchedAt)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            HStack(spacing: 10) {
+                Picker("范围", selection: $model.topicResearchScope) {
+                    Text("单榜").tag("single")
+                    Text("频道全榜").tag("channel")
+                    Text("全站全榜").tag("site")
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 250)
+
+                Picker("频道", selection: $model.topicResearchChannel) {
+                    Text("男频").tag("boy")
+                    Text("女频").tag("girl")
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 150)
+                .disabled(model.topicResearchScope == "site")
+
+                Stepper("每榜 \(model.topicResearchLimit) 本", value: $model.topicResearchLimit, in: 5...20, step: 5)
+                    .frame(width: 140)
+
+                Text(model.topicResearchScope == "single" ? "1 个榜单" :
+                     model.topicResearchScope == "channel" ? "8 个榜单，最多 160 条" : "16 个榜单，最多 320 条")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                Spacer()
+            }
+
+            HStack(spacing: 10) {
+                if model.topicResearchScope == "single" {
+                    Picker("榜单", selection: $model.topicResearchRanking) {
+                        Text("新书榜").tag("new")
+                        Text("大热榜").tag("hot")
+                        Text("完结榜").tag("over")
+                        Text("收藏榜").tag("collect")
+                        Text("更新榜").tag("update")
+                    }
+                    .frame(width: 220)
+
+                    Picker("周期", selection: $model.topicResearchPeriod) {
+                        Text("日榜").tag("date")
+                        Text("月榜").tag("month")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 150)
+                    .disabled(["collect", "update"].contains(model.topicResearchRanking))
+
+                    if ["collect", "update"].contains(model.topicResearchRanking) {
+                        Text("该榜单仅提供日榜")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    model.scanTopicMarket()
+                } label: {
+                    if model.topicResearchRunning {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("扫描榜单", systemImage: "chart.bar.doc.horizontal")
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(model.running || model.topicResearchRunning || model.topicCandidatesRunning)
+
+                Button {
+                    model.scanTopicMarket(force: true)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .help("忽略 30 分钟缓存并刷新")
+                .disabled(model.running || model.topicResearchRunning || model.topicCandidatesRunning)
+            }
+            .onChange(of: model.topicResearchRanking) { _, value in
+                if ["collect", "update"].contains(value) {
+                    model.topicResearchPeriod = "date"
+                }
+            }
+
+            if let snapshot = model.topicResearchSnapshot {
+                let stats = snapshot.stats
+                HStack(spacing: 10) {
+                    topicMetric("去重样本", "\(stats.sampleSize) 本", icon: "books.vertical")
+                    topicMetric("榜单观察", "\(stats.observationCount) 条", icon: "list.number")
+                    topicMetric("数据源", "\(stats.sourceCount) 个", icon: "square.stack.3d.up")
+                    topicMetric("跨榜出现", String(format: "%.1f%%", stats.crossListShare * 100), icon: "arrow.triangle.merge")
+                    topicMetric("字数中位", ProjectSpec.formatWords(stats.medianWordCount), icon: "textformat.123")
+                }
+
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("题材分布")
+                            .font(.headline)
+                        ForEach(Array(stats.genres.prefix(6))) { genre in
+                            HStack(spacing: 8) {
+                                Text(genre.name)
+                                    .frame(width: 90, alignment: .leading)
+                                    .lineLimit(1)
+                                ProgressView(value: genre.share)
+                                Text("\(genre.count)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 28, alignment: .trailing)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("标题信号")
+                            .font(.headline)
+                        ForEach(stats.titleSignals.sorted(by: { $0.value > $1.value }), id: \.key) { item in
+                            HStack {
+                                Text(item.key)
+                                Spacer()
+                                Text("\(item.value) 本")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 4)
+
+                HStack {
+                    Text("榜单样本")
+                        .font(.headline)
+                    Text("\(snapshot.scopeLabel ?? "单榜") · \(snapshot.channelLabel) · \(snapshot.rankingLabel) · \(snapshot.periodLabel)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        model.generateTopicCandidates()
+                    } label: {
+                        if model.topicCandidatesRunning {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("生成原创候选", systemImage: "sparkles")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.running || model.topicResearchRunning || model.topicCandidatesRunning)
+                }
+
+                LazyVStack(spacing: 0) {
+                    ForEach(snapshot.entries) { book in
+                        HStack(spacing: 10) {
+                            Text("\(book.bestRank ?? book.rank)")
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                                .foregroundStyle((book.bestRank ?? book.rank) <= 3 ? Theme.accent : .secondary)
+                                .frame(width: 26, alignment: .trailing)
+                            Text("×\(book.appearanceCount ?? 1)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle((book.appearanceCount ?? 1) > 1 ? Theme.accent : .secondary)
+                                .frame(width: 32, alignment: .trailing)
+                            if let url = URL(string: book.url) {
+                                Link(book.title, destination: url)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text(book.title)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            Text([book.category, book.subcategory].filter { !$0.isEmpty }.joined(separator: " / "))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 130, alignment: .leading)
+                                .lineLimit(1)
+                            Text(book.wordCountLabel.isEmpty ? "-" : book.wordCountLabel)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 70, alignment: .trailing)
+                            Text(book.heatLabel.isEmpty ? "-" : book.heatLabel)
+                                .font(.caption.monospacedDigit())
+                                .frame(width: 70, alignment: .trailing)
+                            Text(book.updatedAt.isEmpty ? "-" : book.updatedAt)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 132, alignment: .trailing)
+                        }
+                        .padding(.vertical, 7)
+                        Divider()
+                    }
+                }
+
+                if let sources = snapshot.sources, !sources.isEmpty {
+                    DisclosureGroup("数据源明细（\(sources.filter { $0.error == nil }.count)/\(sources.count) 成功）") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(sources, id: \.id) { source in
+                                HStack {
+                                    Image(systemName: source.error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                        .foregroundStyle(source.error == nil ? Color.green : Color.red)
+                                    Text(source.label)
+                                    Spacer()
+                                    Text(source.error ?? "\(source.entryCount ?? 0) 条")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                        }
+                        .padding(.top, 8)
+                    }
+                }
+
+                if !model.topicCandidates.isEmpty {
+                    Text("原创立项候选")
+                        .font(.headline)
+                        .padding(.top, 4)
+                    ForEach(model.topicCandidates) { candidate in
+                        topicCandidateCard(candidate)
+                    }
+                }
+
+                DisclosureGroup("调研报告") {
+                    Text(model.topicResearchText)
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 8)
+                }
+
+                Label("只保存公开榜单元数据，不抓取简介、章节或原始网页；排名快照不代表需求、签约或收益。", systemImage: "shield.lefthalf.filled")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ContentUnavailableView("暂无榜单快照", systemImage: "chart.bar.doc.horizontal")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    func topicMetric(_ title: String, _ value: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(title, systemImage: icon)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title3.monospacedDigit().weight(.semibold))
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.045))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.hairline))
+        .cornerRadius(6)
+    }
+
+    @ViewBuilder
+    func topicCandidateCard(_ candidate: TopicCandidate) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(candidate.title)
+                        .font(.title3.weight(.semibold))
+                    Text(NovelTaxonomy.label(for: candidate.primaryGenre))
+                        .font(.caption)
+                        .foregroundStyle(Theme.accent)
+                    Spacer()
+                    Button {
+                        model.adoptTopicCandidate(candidate)
+                        selectedTab = 0
+                    } label: {
+                        Label("采用到 S0", systemImage: "arrow.right.circle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Text(candidate.coreHook)
+                    .font(.body.weight(.medium))
+                Text(candidate.seed)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("核心机制")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text(candidate.mechanism)
+                            .font(.callout)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("前三章承诺")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(candidate.openingPlan, id: \.self) { line in
+                            Text("· " + line)
+                                .font(.callout)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if !candidate.risks.isEmpty {
+                    Text("风险：" + candidate.risks.joined(separator: "；"))
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
     }
 
     @ViewBuilder

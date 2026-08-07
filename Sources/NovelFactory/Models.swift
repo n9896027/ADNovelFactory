@@ -135,6 +135,7 @@ struct AgentRoleDescriptor: Identifiable {
     let recommendedTier: String
 
     static let defaultRoles: [AgentRoleDescriptor] = [
+        .init(id: "market_analyst", name: "选题分析师", stage: "S-1", recommendedTier: "quality"),
         .init(id: "chief_writer", name: "总编剧", stage: "L0/L0.5/L0.6", recommendedTier: "quality"),
         .init(id: "architect", name: "架构师", stage: "L2/改纲", recommendedTier: "quality"),
         .init(id: "structure_auditor", name: "结构审查官", stage: "Gate", recommendedTier: "quality"),
@@ -182,6 +183,194 @@ struct ProviderProbeResult: Codable, Identifiable {
         case label, model, kind, ok, error, elapsed
         case providerID = "provider_id"
     }
+}
+
+struct MarketResearchSource: Codable {
+    let id: String
+    let label: String
+    let url: String
+    let entryCount: Int?
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, url, error
+        case entryCount = "entry_count"
+    }
+}
+
+struct MarketGenreStat: Codable, Identifiable {
+    let name: String
+    let count: Int
+    let share: Double
+    let averageHeat: Int?
+
+    var id: String { name }
+
+    enum CodingKeys: String, CodingKey {
+        case name, count, share
+        case averageHeat = "average_heat"
+    }
+}
+
+struct MarketResearchStats: Codable {
+    let sampleSize: Int
+    let observationCount: Int
+    let sourceCount: Int
+    let crossListBooks: Int
+    let crossListShare: Double
+    let genres: [MarketGenreStat]
+    let subgenres: [MarketGenreStat]
+    let totalHeat: Int
+    let top3HeatShare: Double
+    let medianWordCount: Int
+    let updatedToday: Int
+    let titleSignals: [String: Int]
+
+    enum CodingKeys: String, CodingKey {
+        case genres, subgenres
+        case sampleSize = "sample_size"
+        case observationCount = "observation_count"
+        case sourceCount = "source_count"
+        case crossListBooks = "cross_list_books"
+        case crossListShare = "cross_list_share"
+        case totalHeat = "total_heat"
+        case top3HeatShare = "top3_heat_share"
+        case medianWordCount = "median_word_count"
+        case updatedToday = "updated_today"
+        case titleSignals = "title_signals"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sampleSize = c.decodeFlexibleIntIfPresent(forKey: .sampleSize) ?? 0
+        observationCount = c.decodeFlexibleIntIfPresent(forKey: .observationCount) ?? sampleSize
+        sourceCount = c.decodeFlexibleIntIfPresent(forKey: .sourceCount) ?? (sampleSize > 0 ? 1 : 0)
+        crossListBooks = c.decodeFlexibleIntIfPresent(forKey: .crossListBooks) ?? 0
+        crossListShare = c.decodeFlexibleDoubleIfPresent(forKey: .crossListShare) ?? 0
+        genres = (try? c.decode([MarketGenreStat].self, forKey: .genres)) ?? []
+        subgenres = (try? c.decode([MarketGenreStat].self, forKey: .subgenres)) ?? []
+        totalHeat = c.decodeFlexibleIntIfPresent(forKey: .totalHeat) ?? 0
+        top3HeatShare = c.decodeFlexibleDoubleIfPresent(forKey: .top3HeatShare) ?? 0
+        medianWordCount = c.decodeFlexibleIntIfPresent(forKey: .medianWordCount) ?? 0
+        updatedToday = c.decodeFlexibleIntIfPresent(forKey: .updatedToday) ?? 0
+        titleSignals = (try? c.decode([String: Int].self, forKey: .titleSignals)) ?? [:]
+    }
+}
+
+struct MarketBookAppearance: Codable, Identifiable {
+    let sourceID: String
+    let sourceLabel: String
+    let channel: String
+    let ranking: String
+    let period: String
+    let rank: Int
+    let heat: Int
+
+    var id: String { sourceID }
+
+    enum CodingKeys: String, CodingKey {
+        case channel, ranking, period, rank, heat
+        case sourceID = "source_id"
+        case sourceLabel = "source_label"
+    }
+}
+
+struct MarketBookEntry: Codable, Identifiable {
+    let rank: Int
+    let bookID: String
+    let title: String
+    let author: String
+    let category: String
+    let subcategory: String
+    let status: String
+    let wordCountLabel: String
+    let wordCount: Int
+    let heatLabel: String
+    let heat: Int
+    let rankTag: String
+    let updatedAt: String
+    let url: String
+    let bestRank: Int?
+    let appearanceCount: Int?
+    let appearances: [MarketBookAppearance]?
+
+    var id: String { bookID.isEmpty ? "\(rank)-\(title)" : bookID }
+
+    enum CodingKeys: String, CodingKey {
+        case rank, title, author, category, subcategory, status, heat, url, appearances
+        case bookID = "book_id"
+        case wordCountLabel = "word_count_label"
+        case wordCount = "word_count"
+        case heatLabel = "heat_label"
+        case rankTag = "rank_tag"
+        case updatedAt = "updated_at"
+        case bestRank = "best_rank"
+        case appearanceCount = "appearance_count"
+    }
+}
+
+struct MarketResearchSnapshot: Codable {
+    let source: MarketResearchSource
+    let sources: [MarketResearchSource]?
+    let scope: String?
+    let scopeLabel: String?
+    let channel: String
+    let channelLabel: String
+    let ranking: String
+    let rankingLabel: String
+    let period: String
+    let periodLabel: String
+    let requestedLimit: Int
+    let fetchedAt: String
+    let entries: [MarketBookEntry]
+    let stats: MarketResearchStats
+
+    enum CodingKeys: String, CodingKey {
+        case source, sources, scope, channel, ranking, period, entries, stats
+        case scopeLabel = "scope_label"
+        case channelLabel = "channel_label"
+        case rankingLabel = "ranking_label"
+        case periodLabel = "period_label"
+        case requestedLimit = "requested_limit"
+        case fetchedAt = "fetched_at"
+    }
+}
+
+struct TopicCandidate: Codable, Identifiable {
+    let id: String
+    let title: String
+    let alternateTitles: [String]
+    let audienceChannel: String
+    let primaryGenre: String
+    let genreTags: [String]
+    let toneTags: [String]
+    let seed: String
+    let coreHook: String
+    let protagonist: String
+    let contrast: String
+    let mechanism: String
+    let keyRelationships: [String]
+    let openingPlan: [String]
+    let differentiation: String
+    let evidence: [String]
+    let risks: [String]
+    let confidence: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, seed, protagonist, contrast, mechanism, differentiation, evidence, risks, confidence
+        case alternateTitles = "alternate_titles"
+        case audienceChannel = "audience_channel"
+        case primaryGenre = "primary_genre"
+        case genreTags = "genre_tags"
+        case toneTags = "tone_tags"
+        case coreHook = "core_hook"
+        case keyRelationships = "key_relationships"
+        case openingPlan = "opening_plan"
+    }
+}
+
+struct TopicCandidateArchive: Codable {
+    let candidates: [TopicCandidate]
 }
 
 
@@ -561,6 +750,8 @@ struct EngineResult: Codable {
     let probeResults: [ProviderProbeResult]?
     let finalRepairTasks: [FinalRepairTask]?
     let checkerReport: CheckerReport?
+    let marketResearch: MarketResearchSnapshot?
+    let topicCandidates: [TopicCandidate]?
     let partial: Bool?
     let progress: Double?
     let completedChapters: Int?
@@ -577,6 +768,8 @@ struct EngineResult: Codable {
         case probeResults = "probe_results"
         case finalRepairTasks = "final_repair_tasks"
         case checkerReport = "checker_report"
+        case marketResearch = "market_research"
+        case topicCandidates = "topic_candidates"
         case completedChapters = "completed_chapters"
         case totalChapters = "total_chapters"
         case remainingChapters = "remaining_chapters"
